@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Pac-Man Game - Fixed</title>
+    <style>
+        body {
+            background-color: #111;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        canvas {
+            border: 4px solid #222;
+            box-shadow: 0 0 20px rgba(0, 0, 255, 0.3);
+            background-color: black;
+        }
+        #ui {
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+        #menu {
+            position: absolute;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border: 2px solid #fff;
+            z-index: 10;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            background: white;
+            border: none;
+            border-radius: 5px;
+        }
+        button:hover {
+            background: #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">Score: <span id="score">0</span></div>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+    <div id="menu">
+        <h1>PAUSED</h1>
+        <button onclick="resumeGame()">Continue</button>
+        <button onclick="resetGame()">New Game</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const menu = document.getElementById('menu');
+
+        const TILE_SIZE = 20;
+        const ROWS = canvas.height / TILE_SIZE;
+        const COLS = canvas.width / TILE_SIZE;
+
+        let map = [];
+        let score = 0;
+        let paused = false;
+
+        // プレイヤーの状態（座標は整数のタイル位置）
+        const player = {
+            x: 1,
+            y: 1,
+            dirX: 0,
+            dirY: 0,
+            nextDirX: 0,
+            nextDirY: 0
+        };
+
+        let ghosts = [];
+
+        function initMap() {
+            map = [];
+            for (let r = 0; r < ROWS; r++) {
+                map[r] = [];
+                for (let c = 0; c < COLS; c++) {
+                    // 外枠を壁にする
+                    if (r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1) {
+                        map[r][c] = 1; // Wall
+                    } else if ((r + c) % 2 === 0 && (r % 4 != 0 && r % 4 != 3) && (c % 4 != 0 && c % 4 != 3)) {
+                        // 特定のパターンで壁を作る（少し複雑な道を作る）
+                        map[r][c] = 1;
+                    } else {
+                        map[r][c] = 0; // Dot
+                    }
+                }
+            }
+        }
+
+        function initGhosts() {
+            ghosts = [
+                { x: 18, y: 10, color: 'red', dirX: 1, dirY: 0 },
+                { x: 2, y: 14, color: 'pink', dirX: 1, dirY: 0 },
+                { x: 15, y: 15, color: 'cyan', dirX: -1, dirY: 0 }
+            ];
+        }
+
+        function resetGame() {
+            initMap();
+            initGhosts();
+            score = 0;
+            scoreElement.innerText = score;
+            player.x = 1;
+            player.y = 1;
+            player.dirX = 0;
+            player.dirY = 0;
+            player.nextDirX = 0;
+            player.nextDirY = 0;
+            paused = false;
+            menu.style.display = 'none';
+        }
+
+        function resumeGame() {
+            paused = false;
+            menu.style.display = 'none';
+        }
+
+        // ドットを食べる処理
+        function checkEatDot() {
+            if (map[player.y][player.x] === 0) {
+                map[player.y][player.x] = 2; // 空きスペースに変換
+                score += 10;
+                scoreElement.innerText = score;
+            }
+        }
+
+        function update() {
+            if (paused) return;
+
+            // パックマンの移動ロジック
+            // 次の入力方向へ曲れるかチェック
+            if (map[player.y + player.nextDirY][player.x + player.nextDirX] !== 1) {
+                player.dirX = player.nextDirX;
+                player.dirY = player.nextDirY;
+            }
+
+            // 現在の向きに進めるかチェック
+            let nextX = player.x + player.dirX;
+            let nextY = player.y + player.dirY;
+
+            if (map[nextY][nextX] !== 1) {
+                player.x = nextX;
+                player.y = nextY;
+            }
+
+            checkEatDot();
+
+            // ゴーストの移動
+            ghosts.forEach(g => {
+                // ゴーストも時々方向転換する（壁にぶつかる直前、またはランダムで）
+                if (Math.random() < 0.2 || map[g.y + g.dirY][g.x + g.dirX] === 1) {
+                    const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+                    const d = dirs[Math.floor(Math.random()*4)];
+                    g.dirX = d[0];
+                    g.dirY = d[1];
+                }
+
+                let gx = g.x + g.dirX;
+                let gy = g.y + g.dirY;
+
+                if (map[gy][gx] !== 1) {
+                    g.x = gx;
+                    g.y = gy;
+                }
+
+                // 衝突判定
+                if (g.x === player.x && g.y === player.y) {
+                    alert("Game Over!");
+                    resetGame();
+                }
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // マップの描画
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (map[r][c] === 1) {
+                        ctx.fillStyle = 'blue';
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    } else if (map[r][c] === 0) {
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath();
+                        ctx.arc(c * TILE_SIZE + TILE_SIZE/2, r * TILE_SIZE + TILE_SIZE/2, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // パックマンの描画
+            ctx.fillStyle = 'yellow';
+            ctx.beginPath();
+            ctx.arc(player.x * TILE_SIZE + TILE_SIZE/2, player.y * TILE_SIZE + TILE_SIZE/2, 8, 0.2 * Math.PI, 1.8 * Math.PI);
+            ctx.lineTo(player.x * TILE_SIZE + TILE_SIZE/2, player.y * TILE_SIZE + TILE_SIZE/2);
+            ctx.fill();
+
+            // ゴーストの描画
+            ghosts.forEach(g => {
+                ctx.fillStyle = g.color;
+                ctx.beginPath();
+                ctx.arc(g.x * TILE_SIZE + TILE_SIZE/2, g.y * TILE_SIZE + TILE_SIZE/2, 8, 0, Math.PI*2);
+                ctx.fill();
+            });
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowUp')    { player.nextDirX = 0;  player.nextDirY = -1; }
+            if (e.key === 'ArrowDown')  { player.nextDirX = 0;  player.nextDirY = 1; }
+            if (e.key === 'ArrowLeft')  { player.nextDirX = -1; player.nextDirY = 0; }
+            if (e.key === 'ArrowRight') { player.nextDirX = 1;  player.nextDirY = 0; }
+        });
+
+        window.addEventListener('mousedown', () => {
+            if (!paused) {
+                paused = true;
+                menu.style.display = 'flex';
+            }
+        });
+
+        initMap();
+        initGhosts();
+
+        function gameLoop() {
+            update();
+            draw();
+            setTimeout(() => {
+                requestAnimationFrame(gameLoop);
+            }, 100); // 少し速度を落として操作しやすく調整（本来はもっと速いが、デバッグのため）
+        }
+        gameLoop();
+    </script>
+</body>
+</html>
